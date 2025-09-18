@@ -1,0 +1,78 @@
+/* Print styles for reports */
+@media print {
+  /* Hide non-printable elements */
+  .print\\:hidden {
+    display: none !important;
+  }
+  
+  /* Show printable elements */
+  .print\\:block {
+    display: block !important;
+  }
+  
+  /* Hide app header and navigation when printing */
+  .app-header,
+  .app-nav {
+    display: none !important;
+  }
+  
+  /* Remove margins and padding for the page */
+  body {
+    margin: 0;
+    padding: 0;
+  }
+  
+  /* Preserve the app font when printing */
+  .reports-content, .reports-content * {
+    font-family: inherit !important;
+  }
+  body {
+    font-family: inherit !important;
+  }
+  
+  /* Margins for the print content */
+  .print\\:m-10 {
+    margin: 2.5rem !important;
+  }
+  
+  /* Table styling for print */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    page-break-inside: auto;
+    font-family: inherit !important;
+  }
+  
+  tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+    font-family: inherit !important;
+  }
+  
+  /* Ensure consistent font sizes */
+  .text-xl, .text-2xl, h1, h2, h3 {
+    font-size: 1.25rem !important;
+    font-family: inherit !important;
+  }
+  
+  td, th {
+    border: 1px solid #000;
+    padding: 0.25rem;
+  }
+  
+  /* Headers should be on every page */
+  thead {
+    display: table-header-group;
+  }
+  
+  /* Page break controls */
+  .page-break {
+    page-break-after: always;
+  }
+  
+  /* Ensure report content takes full width when header/nav are hidden */
+  .reports-content {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}

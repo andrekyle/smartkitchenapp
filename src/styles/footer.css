@@ -1,0 +1,18 @@
+/* Footer styles to ensure it follows the content */
+.app-footer {
+  width: 100%;
+  background-color: var(--background);
+  border-top: 1px solid var(--border);
+  padding: 1rem 0;
+  /* flex-shrink: 0; is in layout.css */
+}
+
+/* The layout is now handled by layout.css, these are not needed */
+.footer-gradient, .footer-spacer {
+  display: none;
+}
+
+/* Ensure the content area pushes the footer down */
+.main-content {
+  flex: 1 0 auto; /* Allow content to grow and shrink */
+}
