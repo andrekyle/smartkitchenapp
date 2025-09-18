@@ -1,7 +1,16 @@
 {
   "IsEncrypted": false,
   "Values": {
+    "AzureWebJobsStorage": "",
     "FUNCTIONS_WORKER_RUNTIME": "node",
-    "AzureWebJobsStorage": "UseDevelopmentStorage=true"
+    "AzureWebJobsFeatureFlags": "EnableWorkerIndexing",
+    "OPENAI_API_KEY": "",
+    "WEBSITE_CORS_ALLOWED_ORIGINS": "*",
+    "WEBSITE_CORS_SUPPORT_CREDENTIALS": "false"
+  },
+  "Host": {
+    "LocalHttpPort": 7071,
+    "CORS": "*",
+    "CORSCredentials": false
   }
 }

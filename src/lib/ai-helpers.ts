@@ -110,7 +110,7 @@ export const fraudAnalysis = async (item: InventoryItem): Promise<FraudAlert[]> 
         commodity: item.commodity,
         alertType: 'price_anomaly',
         severity: item.unitCost > 400 ? 'critical' : 'high',
-        description: `Unit cost of R${(item.unitCost || 0).toFixed(2)} is significantly higher than expected for ${item.commodity}`,
+        description: `Unit cost of R${(item.unitCost ?? 0).toFixed(2)} is significantly higher than expected for ${item.commodity}`,
         suggestedAction: 'Review supplier invoices and verify pricing with alternative suppliers',
         timestamp: new Date().toISOString(),
         resolved: false
@@ -156,9 +156,18 @@ export const checkStockLevels = (items: InventoryItem[]): StockAlert[] => {
   const today = new Date();
   const alerts: StockAlert[] = [];
   
+  if (!items || !Array.isArray(items)) {
+    return alerts;
+  }
+  
   // Check for low stock items
   const lowStockAlerts = items
-    .filter(item => item.currentStock <= item.lowStockThreshold)
+    .filter(item => 
+      item && 
+      typeof item.currentStock === 'number' && 
+      typeof item.lowStockThreshold === 'number' && 
+      item.currentStock <= item.lowStockThreshold
+    )
     .map(item => ({
       id: `stock_${item.id}`,
       itemId: item.id,
@@ -177,13 +186,20 @@ export const checkStockLevels = (items: InventoryItem[]): StockAlert[] => {
   // Check for items expiring within 7 days
   const expiringAlerts = items
     .filter(item => {
-      if (!item.expirationDate) return false;
+      if (!item || !item.expirationDate || typeof item.currentStock !== 'number') return false;
       
-      const expirationDate = new Date(item.expirationDate);
-      const daysUntilExpiration = Math.floor((expirationDate.getTime() - today.getTime()) / (1000 * 3600 * 24));
-      
-      // Only include items that expire within the next 7 days and have stock
-      return daysUntilExpiration <= 7 && daysUntilExpiration >= 0 && item.currentStock > 0;
+      try {
+        const expirationDate = new Date(item.expirationDate);
+        if (isNaN(expirationDate.getTime())) return false; // Skip invalid dates
+        
+        const daysUntilExpiration = Math.floor((expirationDate.getTime() - today.getTime()) / (1000 * 3600 * 24));
+        
+        // Only include items that expire within the next 7 days and have stock
+        return daysUntilExpiration <= 7 && daysUntilExpiration >= 0 && item.currentStock > 0;
+      } catch (error) {
+        console.error(`Error processing expiration date filter for ${item.commodity}:`, error);
+        return false;
+      }
     })
     .map(item => {
       const expirationDate = new Date(item.expirationDate!);
@@ -219,25 +235,33 @@ export const checkExpiringItems = (items: InventoryItem[]): {
   const expiringItems: (InventoryItem & { daysUntilExpiration: number })[] = [];
   const expiredItems: (InventoryItem & { daysSinceExpiration: number })[] = [];
   
+  if (!items || !Array.isArray(items)) {
+    return { expiringItems, expiredItems };
+  }
+  
   items.forEach(item => {
-    if (!item.expirationDate || item.currentStock <= 0) return;
+    if (!item || !item.expirationDate || typeof item.currentStock !== 'number' || item.currentStock <= 0) return;
     
-    const expirationDate = new Date(item.expirationDate);
-    const timeDiff = expirationDate.getTime() - today.getTime();
-    const daysDiff = Math.floor(timeDiff / (1000 * 3600 * 24));
+    try {
+      const expirationDate = new Date(item.expirationDate);
+      const timeDiff = expirationDate.getTime() - today.getTime();
+      const daysDiff = Math.floor(timeDiff / (1000 * 3600 * 24));
     
-    if (daysDiff < 0) {
-      // Already expired
-      expiredItems.push({
-        ...item,
-        daysSinceExpiration: Math.abs(daysDiff)
-      });
-    } else if (daysDiff <= 30) {
-      // Expiring within 30 days (configurable)
-      expiringItems.push({
-        ...item,
-        daysUntilExpiration: daysDiff
-      });
+      if (daysDiff < 0) {
+        // Already expired
+        expiredItems.push({
+          ...item,
+          daysSinceExpiration: Math.abs(daysDiff)
+        });
+      } else if (daysDiff <= 30) {
+        // Expiring within 30 days (configurable)
+        expiringItems.push({
+          ...item,
+          daysUntilExpiration: daysDiff
+        });
+      }
+    } catch (error) {
+      console.error(`Error processing expiration date for ${item.commodity}:`, error);
     }
   });
   
@@ -257,12 +281,17 @@ export const calculateMealCost = (
 ): number => {
   let totalCost = 0;
   
+  if (!ingredients || !Array.isArray(ingredients)) {
+    return 0;
+  }
+  
   ingredients.forEach(ingredient => {
     const item = inventory.find(i => i.id === ingredient.itemId);
-    if (item && item.unitCost) {
-      totalCost += (item.unitCost || 0) * (ingredient.quantity || 0);
+    if (item && typeof item.unitCost === 'number') {
+      totalCost += item.unitCost * (ingredient.quantity ?? 0);
     }
   });
   
+  // Prevent division by zero
   return servings > 0 ? totalCost / servings : 0;
 };
