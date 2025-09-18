@@ -110,6 +110,6 @@ export const callLocalApi = async (message: string, inventoryData: InventoryItem
     }
   } catch (error) {
     console.error("Error calling local API:", error);
-    return "Sorry, there was an error processing your request. Please try again later.";
+    return "Sorry, there was an error connecting to the Azure Functions API. The serverless backend may be initializing or there might be a connection issue. Please try again in a moment.";
   }
 };
