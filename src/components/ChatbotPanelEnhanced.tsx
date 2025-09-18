@@ -19,6 +19,12 @@ import {
 import { InventoryItem, MealPlan } from '@/lib/types';
 import { toast } from 'sonner';
 
+// Debug information for environment variables
+console.log('Environment variables debug info:');
+console.log('Import meta env available:', Boolean(import.meta.env));
+console.log('VITE_PORT:', (import.meta as any).env?.VITE_PORT);
+console.log('VITE_OPENAI_API_KEY exists:', Boolean((import.meta as any).env?.VITE_OPENAI_API_KEY));
+
 // OpenAI API key (stored securely via Vite env). Must be defined in .env as VITE_OPENAI_API_KEY=sk-...
 const API_KEY = (import.meta as any).env?.VITE_OPENAI_API_KEY as string | undefined;
 const apiKeyMissing = !API_KEY;
