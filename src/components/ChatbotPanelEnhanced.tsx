@@ -8,16 +8,12 @@ import { Avatar } from '@/components/ui/avatar';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { 
   ChatCircleDots, PaperPlaneRight, AndroidLogo, SpinnerBall, 
-  Carrot, Fish, // Keep only the icons used for the toggle button
-  Copy, // For copy functionality
-  CloudArrowDown, // For save functionality (replacing FloppyDisk)
-  TrashSimple, // For clear chat functionality (replacing Trash)
-  Clock, // For cooking time
-  BowlFood, // For servings (more appropriate than Users)
-  Lightbulb // For tips
+  Carrot, Fish, Copy, CloudArrowDown, TrashSimple, Clock, BowlFood, Lightbulb
 } from '@/components/ui/phosphor-icons';
 import { InventoryItem, MealPlan } from '@/lib/types';
 import { toast } from 'sonner';
+// Import our API helper function
+import { callLocalApi } from '@/lib/api-helpers';
 
 // Debug information for environment variables
 console.log('Environment variables debug info:');
@@ -28,6 +24,9 @@ console.log('VITE_OPENAI_API_KEY exists:', Boolean((import.meta as any).env?.VIT
 // OpenAI API key (stored securely via Vite env). Must be defined in .env as VITE_OPENAI_API_KEY=sk-...
 const API_KEY = (import.meta as any).env?.VITE_OPENAI_API_KEY as string | undefined;
 const apiKeyMissing = !API_KEY;
+
+// Whether to use the local Azure Functions API instead of OpenAI
+const USE_LOCAL_API = true;
 
 // Restored interfaces lost during previous edit
 interface ChatMessage {
@@ -357,10 +356,6 @@ export function ChatbotPanel({ inventory, mealPlans }: ChatbotPanelProps) {
 
   const handleSendMessage = async () => {
     if (!inputMessage.trim() || isLoading) return;
-    if (apiKeyMissing) {
-      toast.error('AI disabled: missing OpenAI API key');
-      return;
-    }
     
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -380,45 +375,62 @@ export function ChatbotPanel({ inventory, mealPlans }: ChatbotPanelProps) {
     setIsLoading(true);
     
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${API_KEY}`
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o',
-          messages: [
-            { 
-              role: 'system', 
-              content: `You are an assistant for Afrika Tikkun Kitchen, a food service operation that manages inventory and meal planning.
-              Current inventory:
-              ${JSON.stringify(inventory, null, 2)}
-              
-              Existing meal plans:
-              ${JSON.stringify(mealPlans, null, 2)}`
-            },
-            ...messages
-              .filter(msg => msg.id !== 'welcome' && msg.id !== 'suggestions')
-              .map(msg => ({ role: msg.role, content: msg.content })),
-            { role: 'user', content: inputMessage }
-          ],
-          temperature: 0.7,
-          max_tokens: 500
-        })
-      });
+      let assistantReply = "";
       
-      if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+      // First try to use our local API (Azure Functions)
+      try {
+        // Always try the local API first, fall back to OpenAI if needed
+        assistantReply = await callLocalApi(inputMessage, inventory);
+      } catch (apiError) {
+        console.warn("Local API error, falling back to OpenAI:", apiError);
+        
+        // Only attempt OpenAI if we have an API key
+        if (apiKeyMissing) {
+          throw new Error("No API key available and local API failed");
+        }
+        
+        // Fall back to OpenAI API if local API fails
+        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${API_KEY}`
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o',
+            messages: [
+              { 
+                role: 'system', 
+                content: `You are an assistant for Afrika Tikkun Kitchen, a food service operation that manages inventory and meal planning.
+                Current inventory:
+                ${JSON.stringify(inventory, null, 2)}
+                
+                Existing meal plans:
+                ${JSON.stringify(mealPlans, null, 2)}`
+              },
+              ...messages
+                .filter(msg => msg.id !== 'welcome' && msg.id !== 'suggestions')
+                .map(msg => ({ role: msg.role, content: msg.content })),
+              { role: 'user', content: inputMessage }
+            ],
+            temperature: 0.7,
+            max_tokens: 500
+          })
+        });
+        
+        if (!response.ok) {
+          throw new Error(`OpenAI API error: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        assistantReply = data.choices[0].message.content;
       }
       
-      const data = await response.json();
-      const assistantMessage = data.choices[0].message.content;
-      
+      // Add the assistant's reply to messages
       setMessages(prev => [...prev, {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
-        content: assistantMessage,
+        content: assistantReply,
         timestamp: new Date()
       }]);
     } catch (error) {
@@ -515,7 +527,7 @@ export function ChatbotPanel({ inventory, mealPlans }: ChatbotPanelProps) {
             </div>
           </div>
           <CardDescription className="text-xs py-0.5">
-            {apiKeyMissing ? 'AI disabled: missing API key (set VITE_OPENAI_API_KEY)' : 'Ask me about inventory, meal planning, recipes, or analytics'}
+            Ask me about inventory, meal planning, recipes, or analytics
           </CardDescription>
         </CardHeader>
         
@@ -667,11 +679,11 @@ export function ChatbotPanel({ inventory, mealPlans }: ChatbotPanelProps) {
           
           <div className="flex gap-2 pb-1 pt-2 sticky bottom-0 bg-card z-20 shadow-sm rounded-md chat-input-area">
             <Input
-              placeholder={apiKeyMissing ? 'Add VITE_OPENAI_API_KEY to enable AI' : 'Ask about inventory, meal planning, recipes...'}
+              placeholder={'Ask about inventory, meal planning, recipes...'}
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
               onKeyDown={handleKeyDown}
-              disabled={isLoading || apiKeyMissing}
+              disabled={isLoading}
               className="flex-1 shadow-sm h-9 border text-sm"
             />
             <Button
@@ -679,7 +691,7 @@ export function ChatbotPanel({ inventory, mealPlans }: ChatbotPanelProps) {
               size="icon"
               className="h-9 w-9 shadow-sm"
               onClick={handleSendMessage}
-              disabled={!inputMessage.trim() || isLoading || apiKeyMissing}
+              disabled={!inputMessage.trim() || isLoading}
             >
               {isLoading ? (
                 <SpinnerBall className="h-4 w-4 animate-spin" />
